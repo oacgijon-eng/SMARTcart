@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { PageHeader, Button, Card, Modal } from '../components/UI';
 import { Technique, Item, Equipment } from '../types';
+import { toast } from 'sonner';
 import { FileText, MapPin, ArrowRight, Box, Monitor, Check, Search, Info } from 'lucide-react';
 import { useIncidents } from '../hooks/useIncidents';
 
@@ -149,7 +150,13 @@ export const TechniqueDetail: React.FC<TechniqueDetailProps> = ({ technique, inv
             variant="outline"
             size="sm"
             className="gap-2 hidden md:flex"
-            onClick={() => technique.protocolUrl && window.open(technique.protocolUrl, '_blank')}
+            onClick={() => {
+              if (technique.protocolUrl) {
+                window.open(technique.protocolUrl, '_blank');
+              } else {
+                toast.info('No hay protocolo PDF adjunto para esta técnica.');
+              }
+            }}
           >
             <FileText size={16} /> Ver Protocolo PDF
           </Button>
@@ -163,7 +170,13 @@ export const TechniqueDetail: React.FC<TechniqueDetailProps> = ({ technique, inv
             variant="outline"
             size="sm"
             className="gap-2 w-full justify-center"
-            onClick={() => technique.protocolUrl && window.open(technique.protocolUrl, '_blank')}
+            onClick={() => {
+              if (technique.protocolUrl) {
+                window.open(technique.protocolUrl, '_blank');
+              } else {
+                toast.info('No hay protocolo PDF adjunto para esta técnica.');
+              }
+            }}
           >
             <FileText size={16} /> Ver Protocolo PDF
           </Button>

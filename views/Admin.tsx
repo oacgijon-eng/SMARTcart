@@ -14,6 +14,7 @@ import { useIncidents } from '../hooks/useIncidents';
 import { useFeedbacks } from '../hooks/useFeedbacks';
 import { useUsers } from '../hooks/useUsers';
 import { correctText } from '../services/ai';
+import { toast } from 'sonner';
 
 
 import { LOCATION_TYPES, LOCATION_COLORS } from '../constants';
@@ -173,24 +174,13 @@ export const AdminDashboard: React.FC<AdminProps> = (props) => {
     // AI Text Correction Helper
     const handleBlurCorrection = async (text: string, setter: (val: string) => void) => {
         if (!text || !text.trim()) return;
-        console.log("Blur triggered for:", text); // Debug log
         try {
-            // Temporary debug alert to confirm it runs
-            // alert(`Analizando texto: "${text}"...`); 
-
             const corrected = await correctText(text);
-            console.log("AI Response:", corrected);
-
             if (corrected && corrected !== text) {
-                console.log("Applying correction:", corrected);
                 setter(corrected);
-                // alert(`Corregido a: "${corrected}"`);
-            } else {
-                console.log("No correction needed or failed.");
             }
         } catch (error) {
-            console.error("Error correcting text:", error);
-            alert("Error en corrección AI (ver consola)");
+            console.warn("Notice: AI text correction skipped:", error);
         }
     };
 
@@ -214,28 +204,6 @@ export const AdminDashboard: React.FC<AdminProps> = (props) => {
     });
     const [sortConfig, setSortConfig] = useState<{ key: keyof Item; direction: 'asc' | 'desc' }>({ key: 'name', direction: 'asc' });
 
-    // Helper to upload base64 images to Supabase Storage
-    const handleStorageDebug = async () => {
-        try {
-            alert("Iniciando prueba de conexión con Storage...");
-            const fileName = `debug_${Date.now()}.txt`;
-            const { data, error } = await supabase.storage
-                .from('images')
-                .upload(fileName, new Blob(['test'], { type: 'text/plain' }));
-
-            if (error) {
-                console.error("DEBUG STORAGE ERROR:", error);
-                alert(`ERROR CRÍTICO STORAGE:\n${error.message}\nCodigo: ${error.cause || 'N/A'}`);
-            } else {
-                alert(`¡ÉXITO! Archivo subido correctamente.\nPath: ${data.path}`);
-                // Cleanup
-                // await supabase.storage.from('images').remove([fileName]);
-            }
-        } catch (e: any) {
-            alert(`EXCEPCIÓN LOCAL: ${e.message}`);
-        }
-    };
-
     // Robust Base64 to Blob converter
     const base64ToBlob = (base64: string, contentType: string = 'image/jpeg') => {
         const byteCharacters = atob(base64.split(',')[1]);
@@ -253,17 +221,12 @@ export const AdminDashboard: React.FC<AdminProps> = (props) => {
 
             // Step 1: Prepare Blob
             if (data instanceof File) {
-                // Raw file (Zero-copy)
                 blob = data;
-                console.log("Using raw file for upload:", blob.size, blob.type);
             } else {
-                // Base64 Legacy conversion
-                // alert("Paso 1: Convirtiendo imagen...");
                 try {
                     blob = base64ToBlob(data, 'image/jpeg');
-                    console.log("Blob created from base64:", blob.size, blob.type);
                 } catch (e: any) {
-                    alert(`Error convirtiendo imagen: ${e.message}`);
+                    toast.error(`Error procesando imagen: ${e.message}`);
                     return null;
                 }
             }
@@ -271,8 +234,7 @@ export const AdminDashboard: React.FC<AdminProps> = (props) => {
             const fileName = `img_${Date.now()}_${Math.random().toString(36).substring(7)}.jpg`;
 
             // STEP 2: Upload
-            // alert(`Paso 2: Subiendo ${Math.round(blob.size / 1024)}KB a Storage...`);
-            const { data: uploadData, error } = await supabase.storage
+            const { error } = await supabase.storage
                 .from('images')
                 .upload(fileName, blob, {
                     contentType: 'image/jpeg',
@@ -281,7 +243,7 @@ export const AdminDashboard: React.FC<AdminProps> = (props) => {
 
             if (error) {
                 console.error("Supabase Storage Upload Error:", error);
-                alert(`Error subiendo imagen real: ${error.message}`);
+                toast.error(`Error subiendo imagen: ${error.message}`);
                 throw error;
             }
 
@@ -291,7 +253,7 @@ export const AdminDashboard: React.FC<AdminProps> = (props) => {
 
             return publicUrl;
         } catch (error: any) {
-            // Alerts handled above for specific steps
+            console.error("Storage error:", error);
             return null;
         }
     };
@@ -334,7 +296,7 @@ export const AdminDashboard: React.FC<AdminProps> = (props) => {
             setDeleteConfirmation({ isOpen: false, type: null, id: null });
         } catch (e: any) {
             console.error(e);
-            alert('Error al borrar: ' + (e.message || 'Error desconocido'));
+            toast.error('Error al borrar: ' + (e.message || 'Error desconocido'));
             setDeleteConfirmation({ isOpen: false, type: null, id: null });
         }
     };
@@ -396,8 +358,10 @@ export const AdminDashboard: React.FC<AdminProps> = (props) => {
 
             if (dataToSave.id) {
                 await updateTechnique(dataToSave.id, dataToSave);
+                toast.success('Técnica actualizada correctamente');
             } else {
                 await createTechnique(dataToSave);
+                toast.success('Técnica creada correctamente');
             }
 
             if (onRefreshTechniques) onRefreshTechniques();
@@ -405,7 +369,7 @@ export const AdminDashboard: React.FC<AdminProps> = (props) => {
         } catch (e: any) {
             console.error("Full Error:", e);
             const errMsg = e?.message || e?.details || JSON.stringify(e);
-            alert('Error al guardar técnica:\n' + errMsg);
+            toast.error('Error al guardar técnica: ' + errMsg);
             return false;
         }
     };
@@ -432,8 +396,9 @@ export const AdminDashboard: React.FC<AdminProps> = (props) => {
                 }
             }
             await createLocation({ ...locData, name: finalName || locData.name, unit_id: unitId });
+            toast.success("Ubicación creada correctamente");
         } catch (e: any) {
-            alert("Error: " + e.message);
+            toast.error("Error al crear ubicación: " + e.message);
         }
     };
 
@@ -454,9 +419,10 @@ export const AdminDashboard: React.FC<AdminProps> = (props) => {
                 }
             }
             await updateLocation(targetId, { ...targetUpdates, name: finalName || targetUpdates.name });
+            toast.success("Ubicación actualizada");
             if (!id && editingLocation) setEditingLocation(null);
         } catch (e: any) {
-            alert("Error: " + e.message);
+            toast.error("Error al actualizar ubicación: " + e.message);
         }
     };
 
@@ -480,16 +446,17 @@ export const AdminDashboard: React.FC<AdminProps> = (props) => {
                 parent_id: subLocationModal.parentId,
                 unit_id: unitId
             });
+            toast.success("Sub-ubicación creada con éxito");
             setSubLocationModal({ ...subLocationModal, isOpen: false });
             setSubLocationName('');
         } catch (e: any) {
-            alert("Error: " + e.message);
+            toast.error("Error al crear sub-ubicación: " + e.message);
         }
     };
 
     const handleSaveItem = async (itemData: any, locationId?: string) => {
         if (!itemData.name) {
-            alert('Por favor rellena el nombre');
+            toast.error('Por favor introduce el nombre del material');
             return false;
         }
 
@@ -557,10 +524,11 @@ export const AdminDashboard: React.FC<AdminProps> = (props) => {
 
             if (onRefreshInventory) onRefreshInventory();
             await globalCartItems.refresh();
+            toast.success(itemData.id ? 'Material actualizado correctamente' : 'Material creado correctamente');
             return true;
         } catch (e: any) {
             console.error('Error al guardar material:', e);
-            // alert('Error al guardar material: ' + e.message); // Prevent Playwright hang
+            toast.error('Error al guardar material: ' + (e.message || 'Error desconocido'));
             return false;
         } finally {
             setUploading(false);
@@ -595,13 +563,15 @@ export const AdminDashboard: React.FC<AdminProps> = (props) => {
 
             if (equipmentData.id) {
                 await updateEquipment(equipmentData.id, { ...equipmentData, name: finalName, imageUrl: finalImage });
+                toast.success('Equipo médico actualizado correctamente');
             } else {
                 await createEquipment({ ...equipmentData, name: finalName, imageUrl: finalImage });
+                toast.success('Equipo médico añadido con éxito');
             }
             if (onRefreshEquipment) onRefreshEquipment();
         } catch (e: any) {
             console.error(e);
-            alert('Error al guardar equipo: ' + e.message);
+            toast.error('Error al guardar equipo: ' + e.message);
         } finally {
             setUploading(false);
         }

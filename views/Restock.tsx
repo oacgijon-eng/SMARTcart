@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { supabase } from '../services/supabase';
 import { PageHeader, Button, Card, Badge } from '../components/UI';
 import { Technique, Item, Location, CartItem } from '../types';
+import { toast } from 'sonner';
 
 import { CheckCircle2, Circle, ArrowRight, Warehouse, RotateCw, Box, Angry, Frown, Meh, Smile, Laugh, MessageSquareWarning, ChevronDown, Search, Plus, Minus, X } from 'lucide-react';
 
@@ -102,31 +103,47 @@ export const Restock: React.FC<RestockProps> = ({ technique, inventory, location
     };
 
     const handleFinish = async () => {
+        if (isSubmitting) return;
         setIsSubmitting(true);
-        console.log('Attempting to save feedback:', { rating, issue, comments, techniqueId: technique.id });
         try {
-            let finalComments = comments;
+            let finalComments = comments.trim();
 
-            // AI Correction for comments if there is an issue
-            if (issue && comments.trim().length > 0) {
+            // 1. Capture any extra items requested so they are not lost
+            const extraItemsList = Object.entries(extraItems)
+                .filter(([_, qty]) => qty > 0)
+                .map(([itemId, qty]) => {
+                    const found = inventory.find(i => i.id === itemId);
+                    return `${found?.name || 'Material'} (x${qty})`;
+                });
+
+            if (extraItemsList.length > 0) {
+                const extraNote = `[Material extra requerido: ${extraItemsList.join(', ')}]`;
+                finalComments = finalComments ? `${finalComments}\n\n${extraNote}` : extraNote;
+            }
+
+            // 2. AI Correction for comments if there is an issue
+            if (issue && finalComments.length > 0) {
                 try {
-                    const corrected = await correctText(comments);
+                    const corrected = await correctText(finalComments);
                     if (corrected) finalComments = corrected;
                 } catch (e) {
                     console.warn("AI Correction for feedback failed, saving original.");
                 }
             }
+
             // Fallback to localStorage if prop is missing (Double safety)
             const finalUnitId = unitId || localStorage.getItem('SMARTCART_UNIT_ID');
 
             if (!finalUnitId) {
                 console.warn("Saving feedback without unitId!");
-                alert("Atención: No se ha detectado una unidad activa. El registro podría no guardarse correctamente.");
+                toast.warning("No se ha detectado una unidad activa. El registro podría no asociarse a una unidad.");
             }
 
-            const { data, error } = await supabase.from('feedbacks').insert([{
+            const finalIssue = issue || (extraItemsList.length > 0 ? 'Material extra no previsto' : 'No, todo correcto');
+
+            const { error } = await supabase.from('feedbacks').insert([{
                 rating: rating || 0,
-                issue: issue || 'No, todo correcto',
+                issue: finalIssue,
                 comments: finalComments || '',
                 technique_id: technique.id,
                 unit_id: finalUnitId
@@ -134,13 +151,13 @@ export const Restock: React.FC<RestockProps> = ({ technique, inventory, location
 
             if (error) {
                 console.error('Supabase Error saving feedback:', error);
-                alert("Error al guardar feedback: " + error.message);
+                toast.error("Error al guardar registro: " + error.message);
             } else {
-                console.log('Feedback saved successfully:', data);
+                toast.success("Reposición finalizada y registrada correctamente");
             }
         } catch (error: any) {
             console.error('Unexpected error saving feedback:', error);
-            alert("Error inesperado al guardar feedback: " + error.message);
+            toast.error("Error inesperado al guardar feedback");
         } finally {
             setIsSubmitting(false);
             onFinish();

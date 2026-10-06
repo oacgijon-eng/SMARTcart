@@ -24,3 +24,12 @@ dist-ssr
 *.sw?
 
 .vercel
+
+# Test scripts and secrets
+scripts/list_models_key2.js
+scripts/test_ask_clinical_assistant.js
+scripts/test_direct_clinical_assistant.js
+scripts/test_gemini_1.5.js
+scripts/test_gemini_key2.js
+scripts/test_other_models.js
+supabase/.temp/linked-project.json

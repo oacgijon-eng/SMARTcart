@@ -66,4 +66,22 @@ Cada vez que subes un cambio (`git push origin master`) al repositorio oficial d
 
 ---
 
+## 🔒 Despliegue de la Edge Function de IA (Supabase)
+
+Para proteger tu clave de Gemini sin exponerla en el navegador cliente de producción:
+
+1. **Configurar el secreto en Supabase:**
+   ```bash
+   supabase secrets set GEMINI_API_KEY=tu_api_key_de_gemini
+   ```
+
+2. **Desplegar la Edge Function:**
+   ```bash
+   supabase functions deploy clinical-assistant
+   ```
+
+*Nota: La aplicación cuenta con fallback automático para desarrollo local si la función aún no ha sido desplegada.*
+
+---
+
 > Aplicación desarrollada e iterada para agilidad del personal médico en inventarios.

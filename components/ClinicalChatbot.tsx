@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { Bot, X, Send, Sparkles, AlertCircle, RefreshCw, ChevronDown, Mic, MicOff, Volume2, VolumeX } from 'lucide-react';
 import { askClinicalAssistant, ChatMessage } from '../services/ai';
 import { Button } from './UI';
+import { toast } from 'sonner';
 
 interface ClinicalChatbotProps {
     items: any[];
@@ -132,7 +133,7 @@ export const ClinicalChatbot: React.FC<ClinicalChatbotProps> = ({
 
     const toggleListening = () => {
         if (!recognitionRef.current) {
-            alert("La entrada de voz no está soportada en este navegador o requiere permisos de micrófono. Te recomendamos usar Google Chrome o Microsoft Edge.");
+            toast.warning("La entrada de voz requiere permisos de micrófono o un navegador compatible (recomendado: Chrome o Edge).");
             return;
         }
 

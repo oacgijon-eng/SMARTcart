@@ -3,6 +3,7 @@ import { Settings, Building2, Zap, ShieldCheck } from 'lucide-react';
 import { Button, Card } from '../../components/UI';
 import { useUnits } from '../../hooks/useUnits';
 import { supabase } from '../../services/supabase';
+import { toast } from 'sonner';
 
 interface SettingsTabProps {
     unitId: string;
@@ -26,12 +27,12 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ unitId }) => {
                 localStorage.setItem('SMARTCART_UNIT_NAME', newName.trim());
                 localStorage.setItem('SMARTCART_UNIT', newName.trim());
                 await refreshUnits();
-                alert('Nombre de la unidad actualizado correctamente');
+                toast.success('Nombre de la unidad actualizado correctamente');
             } else {
-                alert('Error: No se encontró la unidad en la base de datos.');
+                toast.error('Error: No se encontró la unidad en la base de datos.');
             }
         } catch (e: any) {
-            alert('Error al actualizar: ' + e.message);
+            toast.error('Error al actualizar: ' + e.message);
         } finally {
             setSaving(false);
         }
@@ -66,10 +67,10 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ unitId }) => {
                 if (delError) throw delError;
             }
 
-            alert('Contenidos reseteados con éxito. Los carros están ahora vacíos.');
-            window.location.reload(); // Refresh to ensure all states are cleared
+            toast.success('Contenidos reseteados con éxito. Los carros están ahora vacíos.');
+            setTimeout(() => window.location.reload(), 1000); // Small delay to let toast show
         } catch (e: any) {
-            alert('Error al resetear contenidos: ' + e.message);
+            toast.error('Error al resetear contenidos: ' + e.message);
         } finally {
             setResetting(false);
         }

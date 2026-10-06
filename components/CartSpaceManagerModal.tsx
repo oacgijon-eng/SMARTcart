@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { X, Search, Plus, Trash2, Package } from 'lucide-react';
 import { Button } from './UI';
 import { Item } from '../types';
+import { toast } from 'sonner';
 
 interface CartSpaceManagerModalProps {
     locationId: string;
@@ -56,12 +57,14 @@ export const CartSpaceManagerModal: React.FC<CartSpaceManagerModalProps> = ({
     };
 
     const handleSaveList = async () => {
+        if (saving) return;
         setSaving(true);
         try {
             await onSave(locationId, selectedItems);
+            toast.success('Distribución de materiales guardada correctamente');
             onClose();
         } catch (e: any) {
-            alert('Error al guardar: ' + e.message);
+            toast.error('Error al guardar: ' + e.message);
         } finally {
             setSaving(false);
         }

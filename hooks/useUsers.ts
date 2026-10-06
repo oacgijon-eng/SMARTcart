@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../services/supabase';
 import { User } from '../types';
+import { toast } from 'sonner';
 
 export const useUsers = () => {
     const [users, setUsers] = useState<User[]>([]);
@@ -71,14 +72,14 @@ export const useUsers = () => {
                     });
 
                     if (authError) {
-                        alert("Error CREATING AUTH: " + authError.message);
+                        toast.error("Error creando autenticación: " + authError.message);
                         throw new Error("Fallback creation failed: " + authError.message);
                     }
 
                     if (authData.user && !authData.session) {
-                        alert("Usuario Auth Creado, pero requiere confirmación de email. Revisa la bandeja de entrada.");
+                        toast.info("Usuario creado. Si requiere confirmación de email, revisa la bandeja de entrada.");
                     } else if (authData.user) {
-                        // alert("Usuario Auth Creado Correctamente. Si no aparece en la lista, el Trigger falló.");
+                        toast.success("Usuario creado correctamente");
                     }
                 } else if (data.error) {
                     // If function returned logical error

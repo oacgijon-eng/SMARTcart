@@ -1,9 +1,17 @@
 /**
  * AI Service for SMARTcart
- * Supports both OpenRouter (Gemini 2.0 Flash) and direct native Google Gemini API (AI Studio).
+ * Primary: Secure Supabase Edge Function ('clinical-assistant') to protect API keys.
+ * Fallback: Direct native Google Gemini API or OpenRouter for local development.
  */
 
-const getApiKey = () => {
+import { supabase } from './supabase';
+
+export interface ChatMessage {
+    role: 'user' | 'model';
+    content: string;
+}
+
+const getLocalApiKey = () => {
     // 1. Try OpenRouter Key
     const orKey = import.meta.env.VITE_OPENROUTER_API_KEY;
     if (orKey && orKey.trim() !== '') {
@@ -33,15 +41,32 @@ const getApiKey = () => {
 
 /**
  * Corrects spelling and capitalization in medical context.
+ * Delegates securely to Supabase Edge Function with local fallback.
  * @param text The text to refine.
  * @returns Corrected text.
  */
 export async function correctText(text: string): Promise<string> {
     if (!text || !text.trim()) return text;
 
-    const apiConfig = getApiKey();
+    // 1. Primary: Supabase Edge Function (Keeps API keys hidden on server)
+    try {
+        const { data, error } = await supabase.functions.invoke('clinical-assistant', {
+            body: { action: 'correct-text', text }
+        });
+
+        if (!error && data?.success && typeof data?.corrected === 'string') {
+            return data.corrected;
+        }
+        if (error) {
+            console.warn("Supabase Edge Function 'clinical-assistant' invocation failed, testing fallback:", error);
+        }
+    } catch (edgeErr) {
+        console.warn("Edge function unavailable:", edgeErr);
+    }
+
+    // 2. Fallback: Direct Client API call (if local development key exists)
+    const apiConfig = getLocalApiKey();
     if (!apiConfig) {
-        console.warn("Falta API KEY (OpenRouter o Gemini) para corrección de texto");
         return text.charAt(0).toUpperCase() + text.slice(1);
     }
 
@@ -122,7 +147,7 @@ REGLAS:
 
         return text.charAt(0).toUpperCase() + text.slice(1);
     } catch (error) {
-        console.error("Error correcting text:", error);
+        console.error("Error correcting text via fallback:", error);
         return text.charAt(0).toUpperCase() + text.slice(1);
     } finally {
         clearTimeout(timeoutId);
@@ -130,15 +155,8 @@ REGLAS:
 }
 
 /**
- * Interface representing a chat message for the chatbot
- */
-export interface ChatMessage {
-    role: 'user' | 'model';
-    content: string;
-}
-
-/**
  * Queries the AI clinical chatbot assistant with the context of all techniques, items and locations.
+ * Primary method queries the Supabase Edge Function to avoid leaking API credentials.
  */
 export async function askClinicalAssistant(
     message: string,
@@ -150,10 +168,7 @@ export async function askClinicalAssistant(
         cartContents: any[];
     }
 ): Promise<string> {
-    const apiConfig = getApiKey();
-    if (!apiConfig) {
-        return "Lo siento, el asistente clínico inteligente no está configurado (falta añadir la clave de API en las variables de entorno). Por favor, avisa a tu supervisor para configurar `GEMINI_API_KEY`.";
-    }
+    if (!message || !message.trim()) return "";
 
     // Resolve location helper to explain drawer and cart hierarchies
     const resolveLocationString = (locationId: string): string => {
@@ -168,7 +183,6 @@ export async function askClinicalAssistant(
 
     // 1. Build Inventory Context
     const inventoryContext = data.items.map(item => {
-        // Find which locations have this item in cartContents
         const matches = data.cartContents.filter(cc => cc.itemId === item.id);
         const locStrings = matches.map(m => {
             const locName = resolveLocationString(m.locationId);
@@ -201,7 +215,39 @@ export async function askClinicalAssistant(
   - Aparataje: ${eqList || 'Ninguno'}`;
     }).join("\n\n");
 
-    // 3. System Prompt acting as the Local Clinical Knowledge Base
+    // 3. Primary: Call Supabase Edge Function ('clinical-assistant')
+    try {
+        const { data: edgeData, error: edgeError } = await supabase.functions.invoke('clinical-assistant', {
+            body: {
+                action: 'chat',
+                message,
+                history,
+                inventoryContext,
+                techniquesContext
+            }
+        });
+
+        if (!edgeError && edgeData?.success && edgeData?.reply) {
+            return edgeData.reply;
+        }
+
+        if (edgeData?.error === 'CONFIG_ERROR' && edgeData?.message) {
+            return `⚠️ ${edgeData.message}`;
+        }
+
+        if (edgeError) {
+            console.warn("Supabase Edge Function 'clinical-assistant' invocation failed, attempting fallback:", edgeError);
+        }
+    } catch (edgeErr) {
+        console.warn("Exception calling Supabase Edge Function:", edgeErr);
+    }
+
+    // 4. Fallback: Call Gemini Direct if local API key is configured (Local development)
+    const apiConfig = getLocalApiKey();
+    if (!apiConfig) {
+        return "Lo siento, el asistente clínico inteligente no está configurado. Por favor, asegúrate de haber desplegado la función `clinical-assistant` en Supabase y configurado el secreto `GEMINI_API_KEY` con: `supabase secrets set GEMINI_API_KEY=tu_clave`.";
+    }
+
     const systemPrompt = `Eres "SMARTcart AI", un Asistente Clínico Inteligente experto en suministros, aparataje y técnicas médicas en ESPAÑOL.
 Tu trabajo es ayudar al personal de enfermería a localizar materiales rápidamente y repasar los protocolos de preparación de técnicas clínicas en su unidad hospitalaria.
 
@@ -239,7 +285,6 @@ REGLAS DE RESPUESTA:
             const MODEL = "google/gemini-2.0-flash-001";
             const URL = "https://openrouter.ai/api/v1/chat/completions";
 
-            // Format history for OpenRouter (standard chat completion)
             const chatMessages = [
                 { role: "system", content: systemPrompt },
                 ...filteredHistory.map(msg => ({
@@ -272,10 +317,9 @@ REGLAS DE RESPUESTA:
                 return data.choices[0].message.content.trim();
             }
         } else {
-            // Native Direct Gemini API
+            // Direct Native Gemini API
             const URL = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiConfig.key}`;
             
-            // Format history for Google API
             const contents = [
                 ...filteredHistory.map(msg => ({
                     role: msg.role === 'user' ? 'user' : 'model',

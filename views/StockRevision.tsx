@@ -4,6 +4,7 @@ import { ArrowLeft, CheckCircle, Package, Check, RefreshCw, Calendar, AlertTrian
 import { Button, Input, Modal } from '../components/UI';
 import { Location, Item, CartItem } from '../types';
 import { supabase } from '../services/supabase';
+import { toast } from 'sonner';
 
 interface StockRevisionProps {
     onBack: () => void;
@@ -147,27 +148,37 @@ export const StockRevision: React.FC<StockRevisionProps> = ({ onBack, locations,
     };
 
     const handleSubmit = async () => {
-        if (!selectedLocationId || !reviewerName.trim()) return;
+        if (!selectedLocationId) {
+            toast.error('Por favor, selecciona un carro para registrar la revisión.');
+            return;
+        }
+        if (!reviewerName.trim()) {
+            toast.error('Por favor, escribe tu nombre o firma como revisor.');
+            return;
+        }
+        if (submitting) return;
 
         setSubmitting(true);
         try {
+            const finalUnitId = unitId || localStorage.getItem('SMARTCART_UNIT_ID');
+
             const { error } = await supabase
                 .from('stock_revisions')
                 .insert([{
                     location_id: selectedLocationId,
-                    reviewer_name: reviewerName,
-                    notes: notes,
+                    reviewer_name: reviewerName.trim(),
+                    notes: notes.trim(),
                     expiry_checked: expiryChecked,
-                    unit_id: unitId
+                    unit_id: finalUnitId
                 }]);
 
             if (error) throw error;
 
-
+            toast.success('Revisión de stock guardada correctamente');
             onBack();
         } catch (error: any) {
             console.error(error);
-            alert('Error al registrar la revisión: ' + error.message);
+            toast.error('Error al registrar la revisión: ' + error.message);
         } finally {
             setSubmitting(false);
         }
@@ -175,6 +186,7 @@ export const StockRevision: React.FC<StockRevisionProps> = ({ onBack, locations,
 
     const handleUpdateExpiry = async () => {
         if (!editingItem || !newDate) return;
+        if (updating) return;
 
         setUpdating(true);
         try {
@@ -185,12 +197,13 @@ export const StockRevision: React.FC<StockRevisionProps> = ({ onBack, locations,
 
             if (error) throw error;
 
+            toast.success('Fecha de caducidad actualizada correctamente');
             if (onRefresh) onRefresh();
             setEditingItem(null);
             setNewDate('');
         } catch (error: any) {
             console.error(error);
-            alert('Error al actualizar fecha: ' + error.message);
+            toast.error('Error al actualizar fecha: ' + error.message);
         } finally {
             setUpdating(false);
         }
@@ -446,6 +459,11 @@ export const StockRevision: React.FC<StockRevisionProps> = ({ onBack, locations,
                                 >
                                     {submitting ? 'Guardando...' : 'Confirmar Revisión'}
                                 </Button>
+                                {!reviewerName.trim() && (
+                                    <p className="text-xs text-amber-600 dark:text-amber-400 mt-2 text-center font-medium">
+                                        Escribe tu nombre o firma de revisor arriba para confirmar.
+                                    </p>
+                                )}
                             </div>
                         </div>
                     </div>
