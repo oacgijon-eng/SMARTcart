@@ -1,8 +1,9 @@
 import React from 'react';
-import { Button } from '../components/UI';
+import { Button, Modal } from '../components/UI';
+import { MaterialSearch } from '../components/MaterialSearch';
+import { Item, Location, CartItem, Technique } from '../types';
 import { Activity, ShieldCheck, Sun, Moon, Info } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
-import { Modal } from '../components/UI';
 
 
 interface LandingProps {
@@ -11,9 +12,25 @@ interface LandingProps {
   onStockRevisionStart: () => void;
   unitName?: string;
   onChangeUnit?: () => void;
+  inventory: Item[];
+  locations: Location[];
+  cartContents: CartItem[];
+  techniques: Technique[];
+  onSelectTechnique: (technique: Technique) => void;
 }
 
-export const Landing: React.FC<LandingProps> = ({ onNurseStart, onAdminStart, onStockRevisionStart, unitName, onChangeUnit }) => {
+export const Landing: React.FC<LandingProps> = ({
+  onNurseStart,
+  onAdminStart,
+  onStockRevisionStart,
+  unitName,
+  onChangeUnit,
+  inventory,
+  locations,
+  cartContents,
+  techniques,
+  onSelectTechnique,
+}) => {
   const { theme, toggleTheme } = useTheme();
   const [isInfoModalOpen, setIsInfoModalOpen] = React.useState(false);
 
@@ -50,7 +67,7 @@ export const Landing: React.FC<LandingProps> = ({ onNurseStart, onAdminStart, on
       </div>
 
       {/* Main Content Wrapper - Centers content but respects flow */}
-      <div className="flex-1 flex flex-col items-center justify-center w-full max-w-md mx-auto space-y-10 pb-16 pt-20">
+      <div className="flex-1 flex flex-col items-center justify-center w-full max-w-xl mx-auto space-y-7 sm:space-y-8 pb-16 pt-16 sm:pt-20">
 
 
         {/* Logo Area */}
@@ -59,45 +76,58 @@ export const Landing: React.FC<LandingProps> = ({ onNurseStart, onAdminStart, on
           <div className="flex justify-center">
             {isInfoModalOpen ? (
               <>
-                <img src="/Texto SMARTcart dia-01.png" alt="SMARTcart" className="h-80 md:h-[500px] w-auto dark:hidden transition-all duration-500" />
-                <img src="/Texto SMARTcart noche-01.png" alt="SMARTcart" className="h-80 md:h-[500px] w-auto hidden dark:block transition-all duration-500" />
+                <img src="/Texto SMARTcart dia-01.png" alt="SMARTcart" className="h-56 sm:h-64 md:h-72 w-auto dark:hidden transition-all duration-500" />
+                <img src="/Texto SMARTcart noche-01.png" alt="SMARTcart" className="h-56 sm:h-64 md:h-72 w-auto hidden dark:block transition-all duration-500" />
               </>
             ) : (
               <>
-                <img src="/SMARTcart Logo dia.png" alt="SMARTcart" className="h-80 md:h-[500px] w-auto dark:hidden transition-all duration-500" />
-                <img src="/SMARTcart logo noche.png" alt="SMARTcart" className="h-80 md:h-[500px] w-auto hidden dark:block transition-all duration-500" />
+                <img src="/SMARTcart Logo dia.png" alt="SMARTcart" className="h-56 sm:h-64 md:h-72 w-auto dark:hidden transition-all duration-500" />
+                <img src="/SMARTcart logo noche.png" alt="SMARTcart" className="h-56 sm:h-64 md:h-72 w-auto hidden dark:block transition-all duration-500" />
               </>
             )}
           </div>
-          <div className="-mt-20">
-            <p className="text-slate-500 dark:text-slate-400 text-lg">Asistente de Carros de Técnicas</p>
+          <div className="-mt-12 sm:-mt-14 md:-mt-16">
+            <p className="text-slate-500 dark:text-slate-400 text-base sm:text-lg">Asistente de Carros de Técnicas</p>
             {unitName && (
               <p className="mt-2 text-sm font-medium text-clinical-600 dark:text-clinical-400 bg-clinical-50 dark:bg-clinical-900/30 px-3 py-1 rounded-full inline-block">
                 {unitName}
               </p>
             )}
           </div>
-
         </div>
 
-        {/* Main ActionButtons */}
-        <div className="w-full space-y-4">
+        {/* Central Element: Buscador de Materiales */}
+        <div className="w-full space-y-2">
+          <MaterialSearch
+            inventory={inventory}
+            locations={locations}
+            cartContents={cartContents}
+            techniques={techniques}
+            onSelectTechnique={onSelectTechnique}
+          />
+          <p className="text-center text-xs text-slate-400 dark:text-slate-500">
+            Localiza al instante cualquier material en carros o almacén
+          </p>
+        </div>
+
+        {/* Main Action Buttons */}
+        <div className="w-full max-w-md space-y-3.5 pt-1">
           <Button
             onClick={onNurseStart}
-            size="xl"
+            size="lg"
             fullWidth
-            className="shadow-xl shadow-clinical-100 dark:shadow-none flex flex-col items-center justify-center py-8 gap-2 h-auto"
-
+            className="shadow-xl shadow-clinical-100 dark:shadow-none flex items-center justify-center py-4 gap-2.5 h-auto"
           >
-            <span className="text-xl font-bold">Iniciar Asistencia Técnica</span>
+            <Activity size={22} />
+            <span className="text-lg font-bold">Iniciar Asistencia Técnica</span>
           </Button>
 
           <Button
             onClick={onStockRevisionStart}
             variant="secondary"
-            size="lg"
+            size="md"
             fullWidth
-            className="shadow-md"
+            className="shadow-sm"
           >
             <div className="flex items-center gap-2">
               <ShieldCheck size={20} />

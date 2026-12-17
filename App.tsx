@@ -305,6 +305,11 @@ const AppContent: React.FC = () => {
                   onStockRevisionStart={handleStockRevisionStart}
                   unitName={selectedUnit || undefined}
                   onChangeUnit={handleChangeUnit}
+                  inventory={items}
+                  locations={locations}
+                  cartContents={cartContents}
+                  techniques={techniques}
+                  onSelectTechnique={handleSelectTechnique}
                 />
               )}
 
