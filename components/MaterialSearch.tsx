@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { Item, Location, CartItem, Technique } from '../types';
 import { Modal, Button } from './UI';
+import { toast } from 'sonner';
 import {
   Search,
   X,
@@ -12,7 +13,8 @@ import {
   AlertTriangle,
   Tag,
   Stethoscope,
-  Package
+  Mic,
+  MicOff
 } from 'lucide-react';
 
 interface MaterialSearchProps {
@@ -50,6 +52,20 @@ const normalizeText = (value: string): string =>
     .toLowerCase()
     .trim();
 
+const SEARCH_STOP_WORDS = new Set([
+  'de', 'del', 'el', 'la', 'los', 'las', 'un', 'una', 'unos', 'unas',
+  'en', 'para', 'con', 'por', 'y', 'al'
+]);
+
+const cleanVoiceTranscript = (raw: string): string => {
+  const cleaned = raw.replace(/[.,;!?¿¡]+$/g, '').trim();
+  const stripped = cleaned.replace(
+    /^(?:hola\s+)?(?:por\s+favor\s+)?(?:d[oó]nde\s+est[aá]n?|b[uú]scame|buscar|busca|necesito|quiero|dame|hay|tienes|tr[aá]eme)\s+(?:(?:el|la|los|las|un|una|unos|unas)\s+)?/i,
+    ''
+  ).trim();
+  return stripped || cleaned;
+};
+
 const formatExpiryDate = (dateStr: string): string => {
   const parts = dateStr.split('-');
   if (parts.length === 3) {
@@ -83,9 +99,83 @@ export const MaterialSearch: React.FC<MaterialSearchProps> = ({
   const [isFocused, setIsFocused] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
   const [selectedMaterial, setSelectedMaterial] = useState<IndexedMaterial | null>(null);
+  const [isListening, setIsListening] = useState(false);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const recognitionRef = useRef<any>(null);
+
+  // Initialize Speech Recognition for voice material search
+  useEffect(() => {
+    const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!SpeechRecognition) return;
+
+    const rec = new SpeechRecognition();
+    rec.continuous = false;
+    rec.lang = 'es-ES';
+    rec.interimResults = true;
+    rec.maxAlternatives = 1;
+
+    rec.onstart = () => {
+      setIsListening(true);
+    };
+
+    rec.onend = () => {
+      setIsListening(false);
+    };
+
+    rec.onerror = (event: any) => {
+      console.error('Voice search recognition error:', event);
+      setIsListening(false);
+      if (event?.error === 'not-allowed' || event?.error === 'service-not-allowed') {
+        toast.error('Permiso de micrófono denegado. Actívalo en el navegador para usar la búsqueda por voz.');
+      } else if (event?.error === 'no-speech') {
+        toast.info('No se detectó voz. Pulsa el micrófono e inténtalo de nuevo.');
+      }
+    };
+
+    rec.onresult = (event: any) => {
+      let transcript = '';
+      for (let i = 0; i < event.results.length; i++) {
+        transcript += event.results[i][0].transcript;
+      }
+      const processed = cleanVoiceTranscript(transcript);
+      if (processed) {
+        setQuery(processed);
+        setIsFocused(true);
+      }
+    };
+
+    recognitionRef.current = rec;
+
+    return () => {
+      try {
+        rec.abort();
+      } catch {
+        // Ignore cleanup errors
+      }
+      recognitionRef.current = null;
+    };
+  }, []);
+
+  const toggleVoiceSearch = () => {
+    if (!recognitionRef.current) {
+      toast.warning('La búsqueda por voz requiere un navegador compatible (Chrome, Edge o Safari) y permisos de micrófono.');
+      return;
+    }
+
+    if (isListening) {
+      recognitionRef.current.stop();
+    } else {
+      try {
+        setIsFocused(true);
+        recognitionRef.current.start();
+      } catch (e) {
+        console.error('Voice search start failed:', e);
+        setIsListening(false);
+      }
+    }
+  };
 
   // Close dropdown on click outside
   useEffect(() => {
@@ -203,7 +293,9 @@ export const MaterialSearch: React.FC<MaterialSearchProps> = ({
       return { results: [] as IndexedMaterial[], totalMatches: 0 };
     }
 
-    const tokens = normalizedQuery.split(/\s+/).filter(Boolean);
+    const rawTokens = normalizedQuery.split(/\s+/).filter(Boolean);
+    const meaningfulTokens = rawTokens.filter((t) => !SEARCH_STOP_WORDS.has(t));
+    const tokens = meaningfulTokens.length > 0 ? meaningfulTokens : rawTokens;
 
     const scored: { entry: IndexedMaterial; score: number }[] = [];
 
@@ -265,6 +357,13 @@ export const MaterialSearch: React.FC<MaterialSearchProps> = ({
   const showDropdown = isFocused && query.trim().length > 0;
 
   const handleSelectMaterial = (entry: IndexedMaterial) => {
+    if (isListening && recognitionRef.current) {
+      try {
+        recognitionRef.current.stop();
+      } catch {
+        // Ignore stop errors
+      }
+    }
     setSelectedMaterial(entry);
     setIsFocused(false);
   };
@@ -306,7 +405,9 @@ export const MaterialSearch: React.FC<MaterialSearchProps> = ({
       {/* Central Search Input Container */}
       <div
         className={`relative flex items-center rounded-2xl bg-white/90 dark:bg-night-card/90 backdrop-blur-xl border-2 transition-all duration-300 ${
-          isFocused
+          isListening
+            ? 'border-red-400 dark:border-red-500 shadow-xl shadow-red-500/15 dark:shadow-black/40 ring-4 ring-red-500/15'
+            : isFocused
             ? 'border-clinical-500 shadow-xl shadow-clinical-500/15 dark:shadow-black/40 ring-4 ring-clinical-500/15'
             : 'border-slate-200/90 dark:border-slate-700/80 shadow-lg shadow-slate-200/60 dark:shadow-black/30 hover:border-clinical-300 dark:hover:border-clinical-600'
         }`}
@@ -315,7 +416,9 @@ export const MaterialSearch: React.FC<MaterialSearchProps> = ({
           <Search
             size={22}
             className={`transition-colors duration-200 ${
-              isFocused || query
+              isListening
+                ? 'text-red-500 dark:text-red-400'
+                : isFocused || query
                 ? 'text-clinical-600 dark:text-clinical-400'
                 : 'text-slate-400 dark:text-slate-500'
             }`}
@@ -332,30 +435,41 @@ export const MaterialSearch: React.FC<MaterialSearchProps> = ({
           }}
           onFocus={() => setIsFocused(true)}
           onKeyDown={handleKeyDown}
-          placeholder="Buscar material, referencia o ubicación..."
+          placeholder={
+            isListening
+              ? 'Escuchando... di el material que necesitas'
+              : 'Buscar material, referencia o ubicación...'
+          }
           aria-label="Buscador de materiales"
           autoComplete="off"
-          className="w-full bg-transparent pl-3 pr-3 py-4 sm:py-[18px] text-base sm:text-lg text-deep-blue dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none select-text"
+          className="w-full bg-transparent pl-3 pr-2 py-4 sm:py-[18px] text-base sm:text-lg text-deep-blue dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none select-text"
         />
 
-        <div className="pr-3 sm:pr-4 flex items-center gap-2 shrink-0">
-          {query ? (
+        <div className="pr-2.5 sm:pr-3 flex items-center gap-1.5 shrink-0">
+          {query && (
             <button
               type="button"
               onClick={handleClear}
               aria-label="Limpiar búsqueda"
-              className="p-1.5 rounded-full text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
+              className="p-2 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
             >
               <X size={18} />
             </button>
-          ) : (
-            inventory.length > 0 && (
-              <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-clinical-50 dark:bg-clinical-900/30 text-clinical-700 dark:text-clinical-300 border border-clinical-100 dark:border-clinical-800/50 select-none">
-                <Package size={12} />
-                {inventory.length}
-              </span>
-            )
           )}
+
+          <button
+            type="button"
+            onClick={toggleVoiceSearch}
+            aria-label={isListening ? 'Detener búsqueda por voz' : 'Buscar material por voz'}
+            title={isListening ? 'Detener escucha' : 'Buscar por voz'}
+            className={`p-2.5 rounded-xl transition-all active:scale-95 flex items-center justify-center ${
+              isListening
+                ? 'bg-red-500 hover:bg-red-600 text-white shadow-md shadow-red-500/30 animate-pulse'
+                : 'bg-clinical-50 hover:bg-clinical-100 text-clinical-600 dark:bg-clinical-900/30 dark:hover:bg-clinical-900/50 dark:text-clinical-400 border border-clinical-100 dark:border-clinical-800/50'
+            }`}
+          >
+            {isListening ? <MicOff size={20} /> : <Mic size={20} />}
+          </button>
         </div>
       </div>
 
